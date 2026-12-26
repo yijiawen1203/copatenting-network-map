@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Co-patenting networks in U.S. metro areas, 1990–2012</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data.js"></script>
+<style>
+  :root { --navy:#13294B; --sky:#7BAFD4; --ink:#13294B; }
+  html, body { margin:0; height:100%; font-family: Calibri, "Segoe UI", Arial, sans-serif; color:var(--ink); }
+  #map { position:absolute; inset:0; background:#f4f6f8; }
+  #panel { position:absolute; top:14px; left:14px; z-index:1000; width:340px; max-height:calc(100% - 28px); overflow:auto;
+           background:rgba(255,255,255,.96); border-radius:10px; box-shadow:0 2px 12px rgba(0,0,0,.18); padding:16px 18px; }
+  h1 { font-size:20px; margin:0 0 4px; line-height:1.25; }
+  .sub { font-size:13px; margin:0 0 12px; line-height:1.4; }
+  input { width:100%; box-sizing:border-box; padding:8px 10px; font-size:15px; border:1px solid #b9c6d3; border-radius:6px; color:var(--ink); }
+  .hint { font-size:13px; margin:10px 0 0; line-height:1.4; }
+  #info { margin-top:14px; border-top:1px solid #dde4ea; padding-top:12px; display:none; }
+  #info h2 { font-size:17px; margin:0 0 6px; }
+  #info .stats { font-size:14px; margin-bottom:8px; }
+  #info table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  #info td { padding:3px 0; border-bottom:1px solid #eef2f5; }
+  #info td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .legend { display:flex; align-items:center; gap:8px; font-size:13px; margin-top:10px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--navy); display:inline-block; }
+  .line { width:26px; height:4px; background:var(--sky); display:inline-block; border-radius:2px; }
+  .filter { font-size:13px; margin-top:12px; }
+  .filter input { padding:0; border:none; margin-top:4px; accent-color:#13294B; }
+  button { margin-top:10px; font-size:13px; padding:6px 10px; border:1px solid var(--navy); background:#fff; color:var(--navy); border-radius:6px; cursor:pointer; }
+  .leaflet-tooltip { font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size:14px; color:var(--ink); }
+  .citylabel { background:transparent; border:none; box-shadow:none; font-weight:600; font-size:13px; color:var(--navy);
+               text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+  .citylabel:before { display:none; }
+  .citylabel.hl { color:#C8102E; font-size:14px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <h1>Co-patenting networks in U.S. metro areas</h1>
+  <p class="sub">Ties between cities inside each metro area, from patents co-invented by inventors in both cities. Computer and electronic products (NAICS 334) and electrical equipment (NAICS 335), summed over 1990–2012.</p>
+  <input id="search" list="metrolist" placeholder="Search a metro area, e.g. Durham">
+  <datalist id="metrolist"></datalist>
+  <p class="hint">Click a circle or zoom in to see a metro's network. Hover over a line to see its co-patenting frequency.</p>
+  <div class="legend"><span class="dot"></span> city &nbsp; <span class="line"></span> co-patenting tie (thicker = more)</div>
+  <div class="filter">Show ties with frequency of at least <b id="minv">1</b>
+    <input id="minf" type="range" min="0" max="7" step="1" value="0"></div>
+  <div id="info"></div>
+</div>
+<script>
+const fmt = n => n.toLocaleString('en-US');
+const map = L.map('map', { preferCanvas:true, zoomSnap:0.5, zoomControl:false }).setView([38.5, -96], 4.5);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  attribution:'Basemap &copy; Esri', maxZoom:16 }).addTo(map);
+
+L.control.zoom({ position:'topright' }).addTo(map);
+const renderer = L.canvas({ padding:0.3, tolerance:4 });
+
+// metro bubbles
+const maxTotal = METROS[0].total;
+const bubbles = L.layerGroup();
+let hl = null;
+const byCode = {};
+METROS.forEach(m => {
+  byCode[m.code] = m;
+  // bounds of the metro's cities
+  let la = m.nodes.map(n => n[1]), lo = m.nodes.map(n => n[2]);
+  m.bounds = L.latLngBounds([Math.min(...la), Math.min(...lo)], [Math.max(...la), Math.max(...lo)]);
+  const c = L.circleMarker([m.lat, m.lon], { renderer, radius: 3 + 22*Math.sqrt(m.total/maxTotal),
+      color:'#fff', weight:1, fillColor:'#13294B', fillOpacity:.65 })
+    .bindTooltip(`<b>${m.name}</b><br>Co-patenting frequency: ${fmt(m.total)}<br>${m.nc} cities, ${fmt(m.ne)} ties`, { sticky:true })
+    .on('click', () => focusMetro(m));
+  bubbles.addLayer(c);
+  if (m.code === '20500') {   // highlight Durham-Chapel Hill
+    c.setStyle({ fillColor:'#C8102E', fillOpacity:1, color:'#fff', weight:2 });
+    c.setRadius(Math.max(c.getRadius(), 8));
+    hl = c;
+    bubbles.addLayer(L.tooltip({ permanent:true, direction:'right', offset:[10,0], className:'citylabel hl', interactive:false })
+      .setLatLng([m.lat, m.lon]).setContent('Durham–Chapel Hill'));
+  }
+  const o = document.createElement('option'); o.value = m.name; document.getElementById('metrolist').appendChild(o);
+});
+
+const netLayer = L.layerGroup().addTo(map);
+let focused = null;
+const STEPS = [1, 2, 5, 10, 20, 50, 100, 200];
+let minF = 1;
+document.getElementById('minf').addEventListener('input', e => {
+  minF = STEPS[+e.target.value]; document.getElementById('minv').textContent = minF; drawNetworks(); });
+const NET_ZOOM = 8;
+
+function drawNetworks() {
+  netLayer.clearLayers();
+  const z = map.getZoom();
+  if (z < NET_ZOOM) { if (!map.hasLayer(bubbles)) bubbles.addTo(map); return; }
+  if (map.hasLayer(bubbles)) map.removeLayer(bubbles);
+  const view = map.getBounds().pad(0.2);
+  let shown = METROS.filter(m => view.intersects(m.bounds));
+  if (focused && shown.includes(focused)) shown = [focused, ...shown.filter(m => m !== focused)];
+  let budget = 25000;  // keep drawing fast
+  for (const m of shown) {
+    if (budget <= 0) break;
+    const maxF = Math.max(...m.edges.map(e => e[2]));
+    const maxS = Math.max(...m.nodes.map(n => n[3]));
+    // small ties first so strong ties sit on top
+    let edges = m.edges.filter(e => e[2] >= minF);
+    if (edges.length > budget) edges = edges.slice(edges.length - budget);
+    const keep = new Set(); edges.forEach(e => { keep.add(e[0]); keep.add(e[1]); });
+    budget -= edges.length;
+    for (const [i, j, f] of edges) {
+      const a = m.nodes[i], b = m.nodes[j];
+      const w = 0.6 + 9 * Math.sqrt(f / maxF);
+      const op = 0.3 + 0.6 * Math.sqrt(f / maxF);
+      const line = L.polyline([[a[1], a[2]], [b[1], b[2]]], { renderer, color:'#7BAFD4', weight:w, opacity: op })
+        .bindTooltip(`<b>${a[0]} – ${b[0]}</b><br>Co-patenting frequency: ${fmt(f)}`, { sticky:true });
+      line.on('mouseover', () => line.setStyle({ color:'#13294B', opacity:1 }).bringToFront());
+      line.on('mouseout', () => line.setStyle({ color:'#7BAFD4', opacity: op }));
+      netLayer.addLayer(line);
+    }
+    const placed = [];
+    const order = m.nodes.map((n, k) => k).filter(k => keep.has(k)).sort((p, q) => m.nodes[q][3] - m.nodes[p][3]);
+    order.forEach((k, rank) => {
+      const n = m.nodes[k];
+      const c = L.circleMarker([n[1], n[2]], { renderer, radius: 2.5 + 9*Math.sqrt(n[3]/maxS),
+          color:'#fff', weight:1, fillColor:'#13294B', fillOpacity:.95 })
+        .bindTooltip(`<b>${n[0]}</b><br>Co-patenting with other cities in the metro: ${fmt(n[3])}`, { sticky:true });
+      netLayer.addLayer(c);
+      const pt = map.latLngToContainerPoint([n[1], n[2]]);
+      if (z >= 9 && rank < (z >= 11 ? 15 : 6) && (m === focused || shown.length <= 3)
+          && placed.every(p => Math.abs(p.x - pt.x) > 70 || Math.abs(p.y - pt.y) > 18)) {
+        placed.push(pt);
+        netLayer.addLayer(L.tooltip({ permanent:true, direction:'right', offset:[8,0], className:'citylabel', interactive:false })
+          .setLatLng([n[1], n[2]]).setContent(n[0].replace(/, [A-Z]{2}$/, '')));
+      }
+    });
+  }
+}
+
+function focusMetro(m) {
+  focused = m;
+  const b = m.bounds.pad(0.15);
+  const z = Math.max(NET_ZOOM, Math.min(11, map.getBoundsZoom(b)));
+  map.setView(b.getCenter(), z);
+  const top = [...m.edges].sort((p, q) => q[2] - p[2]).slice(0, 8);
+  document.getElementById('info').style.display = 'block';
+  document.getElementById('info').innerHTML =
+    `<h2>${m.name}</h2>
+     <div class="stats">${m.nc} cities · ${fmt(m.ne)} ties · total co-patenting frequency ${fmt(m.total)}</div>
+     <table>${top.map(([i, j, f]) => `<tr><td>${m.nodes[i][0].replace(/, [A-Z]{2}$/, '')} – ${m.nodes[j][0].replace(/, [A-Z]{2}$/, '')}</td><td class="n">${fmt(f)}</td></tr>`).join('')}</table>
+     <button onclick="resetView()">Back to the U.S. map</button>`;
+}
+function resetView() { document.getElementById('info').style.display = 'none'; map.setView([38.5, -96], 4.5); }
+
+document.getElementById('search').addEventListener('change', e => {
+  const q = e.target.value.trim().toLowerCase();
+  const m = METROS.find(m => m.name.toLowerCase() === q) || METROS.find(m => m.name.toLowerCase().includes(q));
+  if (m) focusMetro(m);
+});
+map.on('zoomend moveend', drawNetworks);
+map.on('layeradd', e => { if (e.layer === hl) hl.bringToFront(); });
+drawNetworks();
+const h = location.hash.slice(1); if (h && byCode[h]) focusMetro(byCode[h]);
+</script>
+</body>
+</html>
