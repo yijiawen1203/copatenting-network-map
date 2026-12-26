@@ -40,11 +40,11 @@
 <div id="map"></div>
 <div id="panel">
   <h1>Co-patenting networks in U.S. metro areas</h1>
-  <p class="sub">Ties between cities inside each metro area, from patents co-invented by inventors in both cities. Computer and electronic products (NAICS 334) and electrical equipment (NAICS 335), summed over 1990–2012.</p>
+  <p class="sub">Ties between places inside each metro area, from patents co-invented by inventors in both places. Computer and electronic products (NAICS 334) and electrical equipment (NAICS 335), summed over 1990–2012.</p>
   <input id="search" list="metrolist" placeholder="Search a metro area, e.g. Durham">
   <datalist id="metrolist"></datalist>
   <p class="hint">Click a circle or zoom in to see a metro's network. Hover over a line to see its co-patenting frequency.</p>
-  <div class="legend"><span class="dot"></span> city &nbsp; <span class="line"></span> co-patenting tie (thicker = more)</div>
+  <div class="legend"><span class="dot"></span> place &nbsp; <span class="line"></span> co-patenting tie (thicker = more)</div>
   <div class="filter">Show ties with frequency of at least <b id="minv">1</b>
     <input id="minf" type="range" min="0" max="7" step="1" value="0"></div>
   <div id="info"></div>
@@ -65,12 +65,12 @@ let hl = null;
 const byCode = {};
 METROS.forEach(m => {
   byCode[m.code] = m;
-  // bounds of the metro's cities
+  // bounds of the metro's places
   let la = m.nodes.map(n => n[1]), lo = m.nodes.map(n => n[2]);
   m.bounds = L.latLngBounds([Math.min(...la), Math.min(...lo)], [Math.max(...la), Math.max(...lo)]);
   const c = L.circleMarker([m.lat, m.lon], { renderer, radius: 3 + 22*Math.sqrt(m.total/maxTotal),
       color:'#fff', weight:1, fillColor:'#13294B', fillOpacity:.65 })
-    .bindTooltip(`<b>${m.name}</b><br>Co-patenting frequency: ${fmt(m.total)}<br>${m.nc} cities, ${fmt(m.ne)} ties`, { sticky:true })
+    .bindTooltip(`<b>${m.name}</b><br>Co-patenting frequency: ${fmt(m.total)}<br>${m.nc} places, ${fmt(m.ne)} ties`, { sticky:true })
     .on('click', () => focusMetro(m));
   bubbles.addLayer(c);
   if (m.code === '20500') {   // highlight Durham-Chapel Hill
@@ -125,7 +125,7 @@ function drawNetworks() {
       const n = m.nodes[k];
       const c = L.circleMarker([n[1], n[2]], { renderer, radius: 2.5 + 9*Math.sqrt(n[3]/maxS),
           color:'#fff', weight:1, fillColor:'#13294B', fillOpacity:.95 })
-        .bindTooltip(`<b>${n[0]}</b><br>Co-patenting with other cities in the metro: ${fmt(n[3])}`, { sticky:true });
+        .bindTooltip(`<b>${n[0]}</b><br>Co-patenting with other places in the metro: ${fmt(n[3])}`, { sticky:true });
       netLayer.addLayer(c);
       const pt = map.latLngToContainerPoint([n[1], n[2]]);
       if (z >= 9 && rank < (z >= 11 ? 15 : 6) && (m === focused || shown.length <= 3)
@@ -147,7 +147,7 @@ function focusMetro(m) {
   document.getElementById('info').style.display = 'block';
   document.getElementById('info').innerHTML =
     `<h2>${m.name}</h2>
-     <div class="stats">${m.nc} cities · ${fmt(m.ne)} ties · total co-patenting frequency ${fmt(m.total)}</div>
+     <div class="stats">${m.nc} places · ${fmt(m.ne)} ties · total co-patenting frequency ${fmt(m.total)}</div>
      <table>${top.map(([i, j, f]) => `<tr><td>${m.nodes[i][0].replace(/, [A-Z]{2}$/, '')} – ${m.nodes[j][0].replace(/, [A-Z]{2}$/, '')}</td><td class="n">${fmt(f)}</td></tr>`).join('')}</table>
      <button onclick="resetView()">Back to the U.S. map</button>`;
 }
